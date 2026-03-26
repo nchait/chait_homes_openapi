@@ -1,0 +1,302 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Chait Homes API",
+    "description": "API for interacting with Procore construction management data on behalf of Chait Homes. Supports listing projects and creating daily log entries.",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://chait-homes-695084598481.us-central1.run.app",
+      "description": "Production (Cloud Run)"
+    }
+  ],
+  "paths": {
+    "/list_projects": {
+      "get": {
+        "operationId": "listProjects",
+        "summary": "List all Procore projects",
+        "description": "Returns a list of all projects associated with the configured Procore company.",
+        "responses": {
+          "200": {
+            "description": "Projects listed successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListProjectsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server configuration error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/daily_log": {
+      "post": {
+        "operationId": "createDailyLog",
+        "summary": "Create a daily log entry",
+        "description": "Creates a notes log entry in Procore for the specified project. The log is dated to the current day in Pacific time.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DailyLogRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Daily log created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyLogResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — missing or invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/refresh_token": {
+      "get": {
+        "operationId": "refreshToken",
+        "summary": "Refresh the Procore access token",
+        "description": "Triggers a token refresh using the stored refresh token. Returns the new token status.",
+        "responses": {
+          "200": {
+            "description": "Token refreshed successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshTokenResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth_code": {
+      "post": {
+        "operationId": "setAuthCode",
+        "summary": "Set OAuth authorization code",
+        "description": "Exchanges a Procore OAuth authorization code for access and refresh tokens. Use after completing the OAuth flow.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthCodeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Auth code accepted and tokens stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthCodeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DailyLogRequest": {
+        "type": "object",
+        "required": ["daily_log_message", "project_id"],
+        "properties": {
+          "daily_log_message": {
+            "type": "string",
+            "description": "The content of the daily log entry. HTML is accepted and will be converted to plain text."
+          },
+          "project_id": {
+            "type": "integer",
+            "description": "The Procore project ID to log against."
+          }
+        }
+      },
+      "DailyLogResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "Daily log created successfully"
+          },
+          "status": {
+            "type": "string",
+            "example": "success"
+          },
+          "daily_log": {
+            "type": "object",
+            "description": "The created Procore notes log object as returned by the Procore API."
+          }
+        }
+      },
+      "ListProjectsResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "Projects listed successfully"
+          },
+          "status": {
+            "type": "string",
+            "example": "success"
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "description": "Procore project ID"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "Project name"
+                },
+                "active": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "AuthCodeRequest": {
+        "type": "object",
+        "required": ["code"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The OAuth authorization code from the Procore redirect."
+          }
+        }
+      },
+      "AuthCodeResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "example": "success"
+          }
+        }
+      },
+      "RefreshTokenResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "example": "success"
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "Human-readable error description"
+          },
+          "status": {
+            "type": "string",
+            "example": "error"
+          }
+        }
+      },
+      "AuthErrorResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "example": "error"
+          },
+          "hint": {
+            "type": "string",
+            "example": "Use POST /auth_code with code in request body to authenticate"
+          }
+        }
+      }
+    }
+  }
+}
