@@ -55,7 +55,7 @@
       "get": {
         "operationId": "listPendingEntries",
         "summary": "Get today's pending daily log entries",
-        "description": "Returns pending entries for the rundown date. Entries from WhatsApp may include filename and attachment_url (short-lived signed URL to GCS). Text-only GPT addEntry rows have null attachment_url.",
+        "description": "Returns pending entries for the rundown date. Entries from WhatsApp may include filename and attachment_url (short-lived signed URL to GCS). The GPT should show the full URL for the user to open in a browser—not embed images in chat. Text-only GPT addEntry rows have null attachment_url.",
         "parameters": [
           {
             "name": "date",
@@ -310,7 +310,7 @@
           "filename": { "type": ["string", "null"] },
           "attachment_url": {
             "type": ["string", "null"],
-            "description": "Signed HTTPS URL for inline display when an image; null for text-only."
+            "description": "Signed HTTPS URL the user can open in a browser to view or download the attachment; null for text-only."
           }
         }
       },
