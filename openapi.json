@@ -1,40 +1,49 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Procore Daily Log Assistant",
-    "description": "API for the Procore Daily Rundown GPT. Accumulates daily log entries throughout the day and submits them to Procore only on explicit PM confirmation.",
-    "version": "1.2.0"
+    "title": "Chait Homes API",
+    "description": "Procore integration for Chait Homes: projects, direct daily logs, OAuth helpers, and GPT rundown endpoints. GPT flow accumulates pending entries and posts on PM confirmation; attachments from WhatsApp include signed URLs in listPendingEntries and on submit are sent to Notes Log plus Daily Log Photos.",
+    "version": "1.3.0"
   },
   "servers": [
     {
-      "url": "https://chait-homes-695084598481.us-central1.run.app"
+      "url": "https://chait-homes-695084598481.us-central1.run.app",
+      "description": "Production (Cloud Run)"
     }
   ],
   "paths": {
     "/list_projects": {
       "get": {
         "operationId": "listProjects",
-        "summary": "List active Procore projects",
-        "description": "Fetch all active projects for the company. Call this at the start of a rundown to show the PM what projects are available.",
+        "summary": "List all Procore projects",
+        "description": "Returns a list of all projects associated with the configured Procore company.",
         "responses": {
           "200": {
-            "description": "A list of active projects",
+            "description": "Projects listed successfully",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "projects": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": { "type": "integer" },
-                          "name": { "type": "string" }
-                        }
-                      }
-                    }
-                  }
+                  "$ref": "#/components/schemas/ListProjectsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server configuration error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -46,7 +55,7 @@
       "get": {
         "operationId": "listPendingEntries",
         "summary": "Get today's pending daily log entries",
-        "description": "Returns all pending entries saved for today. Each entry may include an attachment_url — if present, render the image or file inline so the PM can review it. Call this when the PM asks to review today's notes or before submitting.",
+        "description": "Returns pending entries for the rundown date. Entries from WhatsApp may include filename and attachment_url (short-lived signed URL to GCS). Text-only GPT addEntry rows have null attachment_url.",
         "parameters": [
           {
             "name": "date",
@@ -54,41 +63,27 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "Optional date override in YYYY-MM-DD format"
+              "description": "Optional date override YYYY-MM-DD"
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "List of pending entries",
+            "description": "Pending entries",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": { "type": "string" },
-                    "date": { "type": "string" },
-                    "count": { "type": "integer" },
-                    "entries": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": { "type": "string" },
-                          "project_id": { "type": "integer" },
-                          "project_name": { "type": "string" },
-                          "raw_text": { "type": "string" },
-                          "timestamp": { "type": "string" },
-                          "filename": { "type": "string", "nullable": true },
-                          "attachment_url": {
-                            "type": "string",
-                            "nullable": true,
-                            "description": "Short-lived signed URL to the attachment. Render inline if present."
-                          }
-                        }
-                      }
-                    }
-                  }
+                  "$ref": "#/components/schemas/PendingEntriesResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -99,29 +94,14 @@
     "/add_entry": {
       "post": {
         "operationId": "addEntry",
-        "summary": "Add a new daily log entry",
-        "description": "Save a new note to today's pending entries. Use this whenever the PM provides an update for a project during the conversation. Do NOT call submitEntries immediately after — accumulate all entries first.",
+        "summary": "Add a pending daily log entry (text)",
+        "description": "Appends a text note to today's pending store for the GPT rundown. Does not accept file uploads; attachments arrive via WhatsApp intake.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "required": ["project_id", "note"],
-                "properties": {
-                  "project_id": {
-                    "type": "integer",
-                    "description": "Procore project ID from listProjects"
-                  },
-                  "project_name": {
-                    "type": "string",
-                    "description": "Project name for display"
-                  },
-                  "note": {
-                    "type": "string",
-                    "description": "Plain text log note. Use newlines to separate points. No HTML."
-                  }
-                }
+                "$ref": "#/components/schemas/AddEntryRequest"
               }
             }
           }
@@ -132,12 +112,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": { "type": "string" },
-                    "message": { "type": "string" },
-                    "entry_id": { "type": "string" }
-                  }
+                  "$ref": "#/components/schemas/AddEntryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing project_id or note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -148,20 +143,14 @@
     "/submit_entries": {
       "post": {
         "operationId": "submitEntries",
-        "summary": "Submit all pending entries to Procore",
-        "description": "Posts all of today's pending entries to Procore as daily notes logs, including any attachments. ONLY call this when the PM explicitly confirms they are ready to submit (e.g. \"submit\", \"post to Procore\", \"yes go ahead\"). Never call this automatically.",
+        "summary": "Post all pending entries to Procore",
+        "description": "Posts each pending entry: Notes Log with text and attachment metadata, and for attachments a second upload to Daily Log Photos. Failures lists Notes Log failures; photo_errors lists cases where the note posted but Daily Log photo failed.",
         "requestBody": {
           "required": false,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "date": {
-                    "type": "string",
-                    "description": "Optional date override in YYYY-MM-DD format"
-                  }
-                }
+                "$ref": "#/components/schemas/SubmitEntriesRequest"
               }
             }
           }
@@ -172,16 +161,351 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": { "type": "string" },
-                    "posted": { "type": "integer" },
-                    "failed": { "type": "integer" },
-                    "message": { "type": "string" }
-                  }
+                  "$ref": "#/components/schemas/SubmitEntriesResponse"
                 }
               }
             }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/daily_log": {
+      "post": {
+        "operationId": "createDailyLog",
+        "summary": "Create a daily log entry",
+        "description": "Creates a notes log entry in Procore for the specified project. The log is dated to the current day in Pacific time.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DailyLogRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Daily log created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyLogResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — missing or invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/refresh_token": {
+      "get": {
+        "operationId": "refreshToken",
+        "summary": "Refresh the Procore access token",
+        "description": "Triggers a token refresh using the stored refresh token. Returns the new token status.",
+        "responses": {
+          "200": {
+            "description": "Token refreshed successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshTokenResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth_code": {
+      "post": {
+        "operationId": "setAuthCode",
+        "summary": "Set OAuth authorization code",
+        "description": "Exchanges a Procore OAuth authorization code for access and refresh tokens. Use after completing the OAuth flow.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthCodeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Auth code accepted and tokens stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthCodeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "PendingEntry": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "project_id": { "type": "integer" },
+          "project_name": { "type": "string" },
+          "raw_text": { "type": "string" },
+          "timestamp": { "type": "string" },
+          "filename": { "type": ["string", "null"] },
+          "attachment_url": {
+            "type": ["string", "null"],
+            "description": "Signed HTTPS URL for inline display when an image; null for text-only."
+          }
+        }
+      },
+      "PendingEntriesResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "example": "success" },
+          "date": { "type": "string" },
+          "count": { "type": "integer" },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendingEntry"
+            }
+          }
+        }
+      },
+      "AddEntryRequest": {
+        "type": "object",
+        "required": ["project_id", "note"],
+        "properties": {
+          "project_id": { "type": "integer" },
+          "project_name": { "type": "string" },
+          "note": { "type": "string" }
+        }
+      },
+      "AddEntryResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string" },
+          "message": { "type": "string" },
+          "entry_id": { "type": "string" }
+        }
+      },
+      "SubmitEntriesRequest": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "Optional YYYY-MM-DD override"
+          }
+        }
+      },
+      "EntryFailure": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "error": { "type": "string" }
+        }
+      },
+      "SubmitEntriesResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string" },
+          "posted": { "type": "integer" },
+          "failed": { "type": "integer" },
+          "message": { "type": "string" },
+          "failures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntryFailure"
+            }
+          },
+          "photo_errors": {
+            "type": "array",
+            "description": "Notes Log succeeded but Daily Log photo step failed",
+            "items": {
+              "$ref": "#/components/schemas/EntryFailure"
+            }
+          }
+        }
+      },
+      "DailyLogRequest": {
+        "type": "object",
+        "required": ["daily_log_message", "project_id"],
+        "properties": {
+          "daily_log_message": {
+            "type": "string",
+            "description": "The content of the daily log entry. HTML is accepted and will be converted to plain text."
+          },
+          "project_id": {
+            "type": "integer",
+            "description": "The Procore project ID to log against."
+          }
+        }
+      },
+      "DailyLogResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "Daily log created successfully"
+          },
+          "status": {
+            "type": "string",
+            "example": "success"
+          },
+          "daily_log": {
+            "type": "object",
+            "description": "The created Procore notes log object as returned by the Procore API."
+          }
+        }
+      },
+      "ListProjectsResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "Projects listed successfully"
+          },
+          "status": {
+            "type": "string",
+            "example": "success"
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "description": "Procore project ID"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "Project name"
+                },
+                "active": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "AuthCodeRequest": {
+        "type": "object",
+        "required": ["code"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The OAuth authorization code from the Procore redirect."
+          }
+        }
+      },
+      "AuthCodeResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "example": "success"
+          }
+        }
+      },
+      "RefreshTokenResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "example": "success"
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "Human-readable error description"
+          },
+          "status": {
+            "type": "string",
+            "example": "error"
+          }
+        }
+      },
+      "AuthErrorResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "example": "error"
+          },
+          "hint": {
+            "type": "string",
+            "example": "Use POST /auth_code with code in request body to authenticate"
           }
         }
       }
